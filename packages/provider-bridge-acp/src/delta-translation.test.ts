@@ -3347,6 +3347,75 @@ describe("acp delta translation (dialects)", () => {
       expect(turnStatus(events)).toEqual(["completed"]);
     });
 
+    it("completes the turn when the agent kept working after the notice", () => {
+      vi.spyOn(Date, "now").mockReturnValue(NOW_MS);
+      const harness = dialectHarness("antigravity");
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: QUOTA_NOTICE },
+        }),
+      );
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_thought_chunk",
+          content: { type: "text", text: "Retrying the build." },
+        }),
+      );
+
+      expect(
+        turnStatus(harness.translate(turnCompletedEvent("end_turn"))),
+      ).toEqual(["completed"]);
+    });
+
+    it("counts the reset from when the notice arrived", () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(NOW_MS);
+      const harness = dialectHarness("antigravity");
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: QUOTA_NOTICE },
+        }),
+      );
+      now.mockReturnValue(NOW_MS + 60_000);
+
+      expect(harness.translate(turnCompletedEvent("end_turn"))).toContainEqual(
+        expect.objectContaining({
+          type: "provider/rateLimits/updated",
+          rateLimits: expect.objectContaining({
+            windows: [
+              expect.objectContaining({
+                resetsAtMs: NOW_MS + ((3 * 60 + 6) * 60 + 59) * 1_000,
+              }),
+            ],
+          }),
+        }),
+      );
+    });
+
+    it("marks the quota allowed again once a later turn replies", () => {
+      const { harness } = finishReply("antigravity", QUOTA_NOTICE);
+      harness.translate(turnStartedEvent());
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Done." },
+        }),
+      );
+
+      expect(harness.translate(turnCompletedEvent("end_turn"))).toContainEqual(
+        expect.objectContaining({
+          type: "provider/rateLimits/updated",
+          rateLimits: expect.objectContaining({
+            status: "allowed",
+            windows: [
+              expect.objectContaining({ status: "allowed", resetsAtMs: null }),
+            ],
+          }),
+        }),
+      );
+    });
+
     it("forgets a notice from an earlier turn", () => {
       const { harness } = finishReply("antigravity", QUOTA_NOTICE, "cancelled");
       harness.translate(turnStartedEvent());

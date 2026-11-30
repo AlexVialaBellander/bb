@@ -1,5 +1,9 @@
 import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
-import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
+import type {
+  ProviderRateLimitState,
+  ProviderRawEvent,
+  ThreadUsageCost,
+} from "@bb/domain";
 import {
   COMPACTION_PRESENTATION,
   errorEnvelopeSchema,
@@ -182,6 +186,8 @@ export function createAcpDeltaTranslator(
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
   let turnReplyTail = "";
+  let turnReplyAtMs = 0;
+  let blockedRateLimits: ProviderRateLimitState | undefined;
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
     const fileCreatedThisTurn = options.fileCreatedThisTurn;
@@ -740,6 +746,7 @@ export function createAcpDeltaTranslator(
           return suppressedUnhandled(rawEvent);
         }
         turnReplyTail = (turnReplyTail + text).slice(-REPLY_TAIL_MAX_CHARS);
+        turnReplyAtMs = Date.now();
         return [
           closeThoughtStream(),
           {
@@ -760,6 +767,7 @@ export function createAcpDeltaTranslator(
         if (text === undefined) {
           return suppressedUnhandled(rawEvent);
         }
+        turnReplyTail = "";
         return [
           {
             kind: "item.textDelta",
@@ -776,6 +784,7 @@ export function createAcpDeltaTranslator(
         if (!parsed.success) {
           return suppressedUnhandled(rawEvent);
         }
+        turnReplyTail = "";
         const event = withDialectIdentity(parsed.data);
         const flush = [closeThoughtStream(), closeAssistantStream()];
         const announcedKey = callKey(context, event.toolCallId);
@@ -1032,6 +1041,23 @@ export function createAcpDeltaTranslator(
         : "failed";
   }
 
+  function clearedRateLimits(): ThreadDelta[] {
+    if (blockedRateLimits === undefined) {
+      return [];
+    }
+    const rateLimits: ProviderRateLimitState = {
+      ...blockedRateLimits,
+      status: "allowed",
+      windows: blockedRateLimits.windows.map((window) => ({
+        ...window,
+        status: "allowed",
+        resetsAtMs: null,
+      })),
+    };
+    blockedRateLimits = undefined;
+    return [{ kind: "provider.rateLimits", rateLimits }];
+  }
+
   function translateTurnCompleted(
     stopReason: AcpStopReason,
     context: AcpDeltaTranslationContext | undefined,
@@ -1040,9 +1066,10 @@ export function createAcpDeltaTranslator(
     turnReplyTail = "";
     const failure =
       stopReason === "end_turn"
-        ? dialect.replyFailure?.(reply, Date.now())
+        ? dialect.replyFailure?.(reply, turnReplyAtMs)
         : undefined;
     if (failure !== undefined) {
+      blockedRateLimits = failure.rateLimits;
       return [
         ...flushOpenTurnWork(context, "failed"),
         { kind: "provider.rateLimits", rateLimits: failure.rateLimits },
@@ -1059,6 +1086,9 @@ export function createAcpDeltaTranslator(
     const notice = stopReasonNotice(stopReason);
     return [
       ...flushOpenTurnWork(context, itemStatusForTurnStatus(status)),
+      ...(stopReason === "end_turn" && reply.trim() !== ""
+        ? clearedRateLimits()
+        : []),
       ...(notice === undefined
         ? []
         : ([

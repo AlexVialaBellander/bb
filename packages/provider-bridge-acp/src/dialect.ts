@@ -498,7 +498,7 @@ export const FX_ACP_DIALECT: AcpDialect = {
 };
 
 const ANTIGRAVITY_QUOTA_NOTICE =
-  /(?:^|\n)⚠\uFE0F? (Individual quota reached\.[^\n]*?)\s*$/u;
+  /(?:^|\n)⚠\uFE0F? (Individual quota reached\. Please upgrade your subscription to increase your limits\.[^\n]*?)\s*$/u;
 const ANTIGRAVITY_RESET_DURATION =
   /Resets in (?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?\.?$/u;
 

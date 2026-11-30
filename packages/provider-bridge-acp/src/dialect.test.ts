@@ -417,7 +417,7 @@ describe("antigravity dialect", () => {
 
   it("reports the quota without a reset time when the notice gives none", () => {
     const failure = ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
-      "⚠ Individual quota reached.",
+      "⚠ Individual quota reached. Please upgrade your subscription to increase your limits.",
       NOW_MS,
     );
 
@@ -432,6 +432,12 @@ describe("antigravity dialect", () => {
     expect(
       ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
         "agy prints ⚠ Individual quota reached. Resets in 3h.",
+        NOW_MS,
+      ),
+    ).toBeUndefined();
+    expect(
+      ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
+        "agy prints:\n⚠ Individual quota reached. Resets in 3h.",
         NOW_MS,
       ),
     ).toBeUndefined();
