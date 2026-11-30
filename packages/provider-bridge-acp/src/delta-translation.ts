@@ -1174,6 +1174,7 @@ export function createAcpDeltaTranslator(
         }
         const closed = flushOpenTurnWork(context, "interrupted");
         clearThreadCalls(context);
+        turnReplyTail = "";
         return [
           ...closed,
           { kind: "turn.open" },
@@ -1193,7 +1194,21 @@ export function createAcpDeltaTranslator(
         if (!params.success) {
           return [];
         }
-        const status = params.data.status;
+        const reply = turnReplyTail;
+        turnReplyTail = "";
+        const quota =
+          params.data.status === "completed"
+            ? dialect.replyFailure?.(reply, turnReplyAtMs)
+            : undefined;
+        const outcome =
+          quota === undefined
+            ? params.data
+            : {
+                ...params.data,
+                status: "failed" as const,
+                error: quota.detail,
+              };
+        const status = outcome.status;
         const turnStatus: ThreadEventTurnStatus =
           status === "skipped" ? "completed" : status;
         return [
@@ -1207,7 +1222,7 @@ export function createAcpDeltaTranslator(
                   kind: "provider.warning",
                   category: "compaction-skipped",
                   summary: "Context compaction skipped",
-                  details: params.data.detail,
+                  details: outcome.detail,
                   vouchedTurn: true,
                 },
               ] as ThreadDelta[])
@@ -1216,7 +1231,7 @@ export function createAcpDeltaTranslator(
             kind: "turn.boundary",
             status: turnStatus,
             ...(status === "failed"
-              ? { error: { message: params.data.error } }
+              ? { error: { message: outcome.error } }
               : {}),
           },
         ];

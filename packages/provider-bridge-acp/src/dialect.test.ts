@@ -425,6 +425,15 @@ describe("antigravity dialect", () => {
     expect(failure?.rateLimits.windows[0]?.resetsAtMs).toBeNull();
   });
 
+  it("leaves the reset unknown when the stated wait is out of range", () => {
+    const failure = ANTIGRAVITY_ACP_DIALECT.replyFailure?.(
+      "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 99999999999999999999d.",
+      NOW_MS,
+    );
+
+    expect(failure?.rateLimits.windows[0]?.resetsAtMs).toBeNull();
+  });
+
   it("ignores replies that do not end with the notice", () => {
     expect(
       ANTIGRAVITY_ACP_DIALECT.replyFailure?.("All tests passed.\n", NOW_MS),

@@ -3416,6 +3416,32 @@ describe("acp delta translation (dialects)", () => {
       );
     });
 
+    it("fails a compaction that only returned the notice", () => {
+      vi.spyOn(Date, "now").mockReturnValue(NOW_MS);
+      const harness = dialectHarness("antigravity");
+      harness.translate({
+        jsonrpc: "2.0",
+        method: ACP_COMPACTION_STARTED_METHOD,
+        params: { threadId: THREAD_ID },
+      });
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: QUOTA_NOTICE },
+        }),
+      );
+      const events = harness.translate({
+        jsonrpc: "2.0",
+        method: ACP_COMPACTION_COMPLETED_METHOD,
+        params: { threadId: THREAD_ID, status: "completed" },
+      });
+
+      expect(turnStatus(events)).toEqual(["failed"]);
+      expect(events.some((event) => event.type === "thread/compacted")).toBe(
+        false,
+      );
+    });
+
     it("forgets a notice from an earlier turn", () => {
       const { harness } = finishReply("antigravity", QUOTA_NOTICE, "cancelled");
       harness.translate(turnStartedEvent());

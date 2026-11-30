@@ -522,6 +522,7 @@ function antigravityReplyFailure(
     return undefined;
   }
   const resetDelayMs = antigravityResetDelayMs(notice);
+  const resetsAtMs = resetDelayMs === null ? null : nowMs + resetDelayMs;
   return {
     detail: notice,
     errorInfo: {
@@ -538,7 +539,10 @@ function antigravityReplyFailure(
           providerKey: "individual-quota",
           label: "Individual quota",
           status: "blocked",
-          resetsAtMs: resetDelayMs === null ? null : nowMs + resetDelayMs,
+          resetsAtMs:
+            resetsAtMs !== null && Number.isSafeInteger(resetsAtMs)
+              ? resetsAtMs
+              : null,
         },
       ],
       reachedReason: null,
