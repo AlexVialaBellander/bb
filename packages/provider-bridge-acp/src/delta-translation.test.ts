@@ -3393,29 +3393,6 @@ describe("acp delta translation (dialects)", () => {
       );
     });
 
-    it("marks the quota allowed again once a later turn replies", () => {
-      const { harness } = finishReply("antigravity", QUOTA_NOTICE);
-      harness.translate(turnStartedEvent());
-      harness.translate(
-        updateEvent({
-          sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: "Done." },
-        }),
-      );
-
-      expect(harness.translate(turnCompletedEvent("end_turn"))).toContainEqual(
-        expect.objectContaining({
-          type: "provider/rateLimits/updated",
-          rateLimits: expect.objectContaining({
-            status: "allowed",
-            windows: [
-              expect.objectContaining({ status: "allowed", resetsAtMs: null }),
-            ],
-          }),
-        }),
-      );
-    });
-
     it("fails a compaction that only returned the notice", () => {
       vi.spyOn(Date, "now").mockReturnValue(NOW_MS);
       const harness = dialectHarness("antigravity");

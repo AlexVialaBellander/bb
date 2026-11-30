@@ -1,9 +1,5 @@
 import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
-import type {
-  ProviderRateLimitState,
-  ProviderRawEvent,
-  ThreadUsageCost,
-} from "@bb/domain";
+import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
 import {
   COMPACTION_PRESENTATION,
   errorEnvelopeSchema,
@@ -187,7 +183,6 @@ export function createAcpDeltaTranslator(
   const filesAddedThisTurn = new Set<string>();
   let turnReplyTail = "";
   let turnReplyAtMs = 0;
-  let blockedRateLimits: ProviderRateLimitState | undefined;
 
   function noteEditedPaths(key: string, event: AcpToolCallUpdateEvent): void {
     const fileCreatedThisTurn = options.fileCreatedThisTurn;
@@ -1041,23 +1036,6 @@ export function createAcpDeltaTranslator(
         : "failed";
   }
 
-  function clearedRateLimits(): ThreadDelta[] {
-    if (blockedRateLimits === undefined) {
-      return [];
-    }
-    const rateLimits: ProviderRateLimitState = {
-      ...blockedRateLimits,
-      status: "allowed",
-      windows: blockedRateLimits.windows.map((window) => ({
-        ...window,
-        status: "allowed",
-        resetsAtMs: null,
-      })),
-    };
-    blockedRateLimits = undefined;
-    return [{ kind: "provider.rateLimits", rateLimits }];
-  }
-
   function translateTurnCompleted(
     stopReason: AcpStopReason,
     context: AcpDeltaTranslationContext | undefined,
@@ -1069,7 +1047,6 @@ export function createAcpDeltaTranslator(
         ? dialect.replyFailure?.(reply, turnReplyAtMs)
         : undefined;
     if (failure !== undefined) {
-      blockedRateLimits = failure.rateLimits;
       return [
         ...flushOpenTurnWork(context, "failed"),
         { kind: "provider.rateLimits", rateLimits: failure.rateLimits },
@@ -1086,9 +1063,6 @@ export function createAcpDeltaTranslator(
     const notice = stopReasonNotice(stopReason);
     return [
       ...flushOpenTurnWork(context, itemStatusForTurnStatus(status)),
-      ...(stopReason === "end_turn" && reply.trim() !== ""
-        ? clearedRateLimits()
-        : []),
       ...(notice === undefined
         ? []
         : ([
